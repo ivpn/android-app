@@ -17,3 +17,5 @@ core/.cxx/
 /production/
 liboqs-android/**/*.so
 .kotlin/
+/docs/
+/tmp/
