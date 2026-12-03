@@ -29,7 +29,7 @@ android {
 
     defaultConfig {
         applicationId "net.ivpn.client"
-        minSdkVersion 25
+        minSdkVersion 28
         targetSdkVersion 35
         versionCode 143
         versionName "2.13.1"
