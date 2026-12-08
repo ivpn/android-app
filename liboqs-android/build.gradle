@@ -53,3 +53,39 @@ android {
 }
 
 dependencies {}
+
+// liboqs native library, built from the jni/liboqs submodule for each ABI by build-liboqs.sh.
+// Uses the SDK's CMake and Ninja when installed (the same CMake version as :core), else cmake on PATH.
+def liboqsCmakeVersion = "3.22.1"
+def liboqsMinSdk = android.defaultConfig.minSdkVersion.apiLevel
+def liboqsAbis = ["arm64-v8a": "ARM64", "armeabi-v7a": "ARM", "x86_64": "X8664", "x86": "X86"]
+
+liboqsAbis.each { abi, taskSuffix ->
+    tasks.register("buildLiboqs${taskSuffix}", Exec) {
+        def cmakeBin = new File(android.sdkDirectory, "cmake/${liboqsCmakeVersion}/bin")
+        def outputDir = file("build/liboqs/${abi}")
+
+        inputs.file("build-liboqs.sh")
+        inputs.file("jni/liboqs/CMakeLists.txt")
+        inputs.dir("jni/liboqs/src")
+        inputs.dir("jni/liboqs/.CMake")
+        inputs.property("minSdk", liboqsMinSdk)
+        inputs.property("ndk", android.ndkDirectory.absolutePath)
+        outputs.file(new File(outputDir, "lib/liboqs.so"))
+        outputs.dir(new File(outputDir, "include"))
+
+        if (new File(cmakeBin, "cmake").exists()) {
+            environment "CMAKE", new File(cmakeBin, "cmake").absolutePath
+            environment "NINJA", new File(cmakeBin, "ninja").absolutePath
+        }
+        commandLine file("build-liboqs.sh").absolutePath, android.ndkDirectory.absolutePath, abi, liboqsMinSdk
+    }
+}
+
+tasks.register("buildLiboqs") {
+    dependsOn liboqsAbis.values().collect { "buildLiboqs${it}" }
+}
+
+tasks.named("preBuild") {
+    dependsOn "buildLiboqs"
+}

@@ -31,6 +31,14 @@ JNIEXPORT jboolean JNICALL Java_net_ivpn_liboqs_KEMs_is_1KEM_1enabled
 JNIEXPORT jstring JNICALL Java_net_ivpn_liboqs_KEMs_get_1KEM_1name
   (JNIEnv *, jclass, jlong);
 
+/*
+ * Class:     net_ivpn_liboqs_KEMs
+ * Method:    get_liboqs_version
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_net_ivpn_liboqs_KEMs_get_1liboqs_1version
+  (JNIEnv *, jclass);
+
 #ifdef __cplusplus
 }
 #endif

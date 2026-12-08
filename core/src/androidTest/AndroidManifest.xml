@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets the core test APK install next to the IVPN app: both would otherwise declare the net.ivpn.client provider. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="net.ivpn.core.test.fileprovider"
+            tools:replace="android:authorities" />
+    </application>
+</manifest>

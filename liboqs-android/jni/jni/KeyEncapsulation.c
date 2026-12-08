@@ -3,6 +3,33 @@
 #include "handle.h"
 
 /*
+ * Copies a written buffer back to the Java array, wipes the native copy (it may hold
+ * secret key material) and frees it. If JNI handed out the Java array itself, there is
+ * no copy to wipe or free and the array keeps its data.
+ */
+static void release_and_cleanse(JNIEnv *env, jbyteArray array, jbyte *elements, jboolean is_copy)
+{
+    if (is_copy == JNI_TRUE) {
+        (*env)->ReleaseByteArrayElements(env, array, elements, JNI_COMMIT);
+        OQS_MEM_cleanse(elements, (size_t) (*env)->GetArrayLength(env, array));
+        (*env)->ReleaseByteArrayElements(env, array, elements, JNI_ABORT);
+    } else {
+        (*env)->ReleaseByteArrayElements(env, array, elements, 0);
+    }
+}
+
+/*
+ * Frees a read-only buffer without copying it back, wiping the native copy first.
+ */
+static void abort_and_cleanse(JNIEnv *env, jbyteArray array, jbyte *elements, jboolean is_copy)
+{
+    if (is_copy == JNI_TRUE) {
+        OQS_MEM_cleanse(elements, (size_t) (*env)->GetArrayLength(env, array));
+    }
+    (*env)->ReleaseByteArrayElements(env, array, elements, JNI_ABORT);
+}
+
+/*
  * Class:     org_openquantumsafe_KeyEncapsulation
  * Method:    get_new_KEM
  * Signature: (Ljava/lang/String;)V
@@ -96,17 +123,28 @@ JNIEXPORT jobject JNICALL Java_net_ivpn_liboqs_KeyEncapsulation_get_1KEM_1detail
 JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_KeyEncapsulation_generate_1keypair
   (JNIEnv *env, jobject obj, jbyteArray jpublic_key, jbyteArray jsecret_key)
 {
-    jbyte *public_key_native = (*env)->GetByteArrayElements(env, jpublic_key, 0);
-    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, 0);
-
-    // Get pointer to KEM
     OQS_KEM *kem = (OQS_KEM *) getHandle(env, obj, "native_kem_handle_");
+    if (kem == NULL
+        || (size_t) (*env)->GetArrayLength(env, jpublic_key) != kem->length_public_key
+        || (size_t) (*env)->GetArrayLength(env, jsecret_key) != kem->length_secret_key) {
+        return -1;
+    }
+
+    jboolean secret_key_is_copy = JNI_FALSE;
+    jbyte *public_key_native = (*env)->GetByteArrayElements(env, jpublic_key, NULL);
+    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, &secret_key_is_copy);
+    if (public_key_native == NULL || secret_key_native == NULL) {
+        if (public_key_native != NULL) (*env)->ReleaseByteArrayElements(env, jpublic_key, public_key_native, JNI_ABORT);
+        if (secret_key_native != NULL) abort_and_cleanse(env, jsecret_key, secret_key_native, secret_key_is_copy);
+        return -1;
+    }
 
     // Invoke liboqs KEM keypair generation function
     OQS_STATUS rv_ = OQS_KEM_keypair(kem, (uint8_t*) public_key_native, (uint8_t*) secret_key_native);
 
-    (*env)->ReleaseByteArrayElements(env, jpublic_key, public_key_native, JNI_COMMIT);
-    (*env)->ReleaseByteArrayElements(env, jsecret_key, secret_key_native, JNI_COMMIT);
+    // Mode 0 copies back and frees; JNI_COMMIT alone would leak the native copy.
+    (*env)->ReleaseByteArrayElements(env, jpublic_key, public_key_native, 0);
+    release_and_cleanse(env, jsecret_key, secret_key_native, secret_key_is_copy);
     return (rv_ == OQS_SUCCESS) ? 0 : -1;
 }
 
@@ -129,8 +167,8 @@ JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_KeyEncapsulation_encap_1secret
 
     // Release C public_key
     (*env)->ReleaseByteArrayElements(env, jpublic_key, public_key, JNI_ABORT);
-    (*env)->ReleaseByteArrayElements(env, jciphertext, ciphertext, JNI_COMMIT);
-    (*env)->ReleaseByteArrayElements(env, jshared_secret, shared_secret, JNI_COMMIT);
+    (*env)->ReleaseByteArrayElements(env, jciphertext, ciphertext, 0);
+    (*env)->ReleaseByteArrayElements(env, jshared_secret, shared_secret, 0);
     return (rv_ == OQS_SUCCESS) ? 0 : -1;
 }
 
@@ -142,16 +180,31 @@ JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_KeyEncapsulation_encap_1secret
 JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_KeyEncapsulation_decap_1secret
   (JNIEnv *env, jobject obj, jbyteArray jshared_secret, jbyteArray jciphertext, jbyteArray jsecret_key)
 {
-    jbyte *shared_secret_native = (*env)->GetByteArrayElements(env, jshared_secret, 0);
-    jbyte *ciphertext_native = (*env)->GetByteArrayElements(env, jciphertext, 0);
-    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, 0);
-
     OQS_KEM *kem = (OQS_KEM *) getHandle(env, obj, "native_kem_handle_");
+    if (kem == NULL
+        || (size_t) (*env)->GetArrayLength(env, jshared_secret) != kem->length_shared_secret
+        || (size_t) (*env)->GetArrayLength(env, jciphertext) != kem->length_ciphertext
+        || (size_t) (*env)->GetArrayLength(env, jsecret_key) != kem->length_secret_key) {
+        return -1;
+    }
+
+    jboolean shared_secret_is_copy = JNI_FALSE;
+    jboolean secret_key_is_copy = JNI_FALSE;
+    jbyte *shared_secret_native = (*env)->GetByteArrayElements(env, jshared_secret, &shared_secret_is_copy);
+    jbyte *ciphertext_native = (*env)->GetByteArrayElements(env, jciphertext, NULL);
+    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, &secret_key_is_copy);
+    if (shared_secret_native == NULL || ciphertext_native == NULL || secret_key_native == NULL) {
+        if (shared_secret_native != NULL) abort_and_cleanse(env, jshared_secret, shared_secret_native, shared_secret_is_copy);
+        if (ciphertext_native != NULL) (*env)->ReleaseByteArrayElements(env, jciphertext, ciphertext_native, JNI_ABORT);
+        if (secret_key_native != NULL) abort_and_cleanse(env, jsecret_key, secret_key_native, secret_key_is_copy);
+        return -1;
+    }
+
     OQS_STATUS rv_ = OQS_KEM_decaps(kem, (uint8_t*) shared_secret_native, (uint8_t*) ciphertext_native, (uint8_t*) secret_key_native);
 
-    // release memory
-    (*env)->ReleaseByteArrayElements(env, jshared_secret, shared_secret_native, JNI_COMMIT);
+    // release memory, wiping native copies of the secret key and shared secret
+    release_and_cleanse(env, jshared_secret, shared_secret_native, shared_secret_is_copy);
     (*env)->ReleaseByteArrayElements(env, jciphertext, ciphertext_native, JNI_ABORT);
-    (*env)->ReleaseByteArrayElements(env, jsecret_key, secret_key_native, JNI_ABORT);
+    abort_and_cleanse(env, jsecret_key, secret_key_native, secret_key_is_copy);
     return (rv_ == OQS_SUCCESS) ? 0 : -1;
 }

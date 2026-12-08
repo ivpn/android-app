@@ -51,6 +51,12 @@ public class KEMs {
      */
     public static native String get_KEM_name(long alg_id);
 
+    /**
+     * \brief Wrapper for OQS_API const char *OQS_version(void);
+     * \return liboqs version, e.g. "0.16.0"
+     */
+    public static native String get_liboqs_version();
+
 
     /**
      * \brief ArrayList of supported KEM algorithms

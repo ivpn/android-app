@@ -39,9 +39,12 @@ public class AddWireGuardPublicKeyResponse {
     @SerializedName("message")
     @Expose
     private String message;
-    @SerializedName("kem_cipher1")
+    @SerializedName("kem_cipher3")
     @Expose
-    private String kemCipher1;
+    private String kemCipher3;
+    @SerializedName("kem_cipher4")
+    @Expose
+    private String kemCipher4;
 
     public String getResult() {
         return result;
@@ -75,10 +78,18 @@ public class AddWireGuardPublicKeyResponse {
         this.message = message;
     }
 
-    public String getKemCipher1() { return kemCipher1; }
+    /** ML-KEM-1024 ciphertext, base64; null if the server returned none. */
+    public String getKemCipher3() { return kemCipher3; }
 
-    public void setKemCipher1(String kemCipher1) {
-        this.kemCipher1 = kemCipher1;
+    public void setKemCipher3(String kemCipher3) {
+        this.kemCipher3 = kemCipher3;
+    }
+
+    /** HQC-5 ciphertext, base64; null if the server returned none. */
+    public String getKemCipher4() { return kemCipher4; }
+
+    public void setKemCipher4(String kemCipher4) {
+        this.kemCipher4 = kemCipher4;
     }
 
     @Override

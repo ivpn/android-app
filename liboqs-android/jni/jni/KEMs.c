@@ -38,3 +38,14 @@ JNIEXPORT jstring JNICALL Java_net_ivpn_liboqs_KEMs_get_1KEM_1name
     return (*env)->NewStringUTF(env, str_native);
 }
 
+
+/*
+ * Class:     net_ivpn_liboqs_KEMs
+ * Method:    get_liboqs_version
+ * Signature: ()Ljava/lang/String;
+ */
+JNIEXPORT jstring JNICALL Java_net_ivpn_liboqs_KEMs_get_1liboqs_1version
+  (JNIEnv *env, jclass cls)
+{
+    return (*env)->NewStringUTF(env, OQS_version());
+}
