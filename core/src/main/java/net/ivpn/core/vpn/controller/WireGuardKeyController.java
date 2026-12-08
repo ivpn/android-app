@@ -37,7 +37,7 @@ import net.ivpn.core.rest.data.wireguard.AddWireGuardPublicKeyResponse;
 import net.ivpn.core.rest.requests.common.Request;
 import net.ivpn.core.rest.requests.common.RequestWrapper;
 import net.ivpn.core.common.utils.KEM;
-import net.ivpn.core.rest.data.model.KemPublicKeys;
+import net.ivpn.core.rest.data.model.KemRequest;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,16 +138,16 @@ public class WireGuardKeyController {
         Keypair keys = settings.generateWireGuardKeys();
         String oldPublicKey = settings.getWireGuardPublicKey();
         KEM kem = new KEM();
-        KemPublicKeys kemPublicKeys = kem.getPublicKeys();
+        KemRequest kemRequest = kem.getRequest();
 
         AddWireGuardPublicKeyRequestBody requestBody;
         if (provideOldKey) {
             requestBody = new AddWireGuardPublicKeyRequestBody(getSessionToken(),
-                    keys.getPublicKey(), oldPublicKey, kemPublicKeys);
+                    keys.getPublicKey(), oldPublicKey, kemRequest);
         } else {
             settings.removeWireGuardKeys();
             requestBody = new AddWireGuardPublicKeyRequestBody(getSessionToken(),
-                    keys.getPublicKey(), kemPublicKeys);
+                    keys.getPublicKey(), kemRequest);
         }
 
         addKeyRequest = new Request<>(settings, clientFactory, serversRepository, Request.Duration.SHORT, RequestWrapper.IpMode.IPv4);
@@ -164,7 +164,7 @@ public class WireGuardKeyController {
                 if (response.getStatus() == Responses.SUCCESS) {
                     settings.setWireGuardIpAddress(response.getIpAddress());
                     settings.saveWireGuardKeypair(keys);
-                    kem.setCiphers(response.getKemCipher3(), response.getKemCipher4());
+                    kem.setCiphers(response.getKem());
                     settings.saveWireGuardPresharedKey(kem.calculatePresharedKey());
                     keysEventsListener.onKeyGeneratedSuccess();
                 } else {

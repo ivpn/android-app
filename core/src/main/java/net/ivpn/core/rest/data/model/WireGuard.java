@@ -36,12 +36,6 @@ public class WireGuard {
     @SerializedName("ip_address")
     @Expose
     private String ipAddress;
-    @SerializedName("kem_cipher3")
-    @Expose
-    private String kemCipher3;
-    @SerializedName("kem_cipher4")
-    @Expose
-    private String kemCipher4;
 
     public Integer getStatus() {
         return status;
@@ -66,12 +60,6 @@ public class WireGuard {
     public void setMessage(String message) {
         this.message = message;
     }
-
-    /** ML-KEM-1024 ciphertext, base64; null if the server returned none. */
-    public String getKemCipher3() { return kemCipher3; }
-
-    /** HQC-5 ciphertext, base64; null if the server returned none. */
-    public String getKemCipher4() { return kemCipher4; }
 
     @Override
     public String toString() {

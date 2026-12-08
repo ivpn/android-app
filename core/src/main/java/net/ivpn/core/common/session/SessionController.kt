@@ -34,7 +34,8 @@ import net.ivpn.core.rest.HttpClientFactory
 import net.ivpn.core.rest.IVPNApi
 import net.ivpn.core.rest.RequestListener
 import net.ivpn.core.rest.Responses
-import net.ivpn.core.rest.data.model.KemPublicKeys
+import net.ivpn.core.rest.data.model.KemRequest
+import net.ivpn.core.rest.data.model.KemResponse
 import net.ivpn.core.rest.data.model.ServicePlan
 import net.ivpn.core.rest.data.model.ServiceStatus
 import net.ivpn.core.rest.data.model.WireGuard
@@ -85,8 +86,8 @@ class SessionController @Inject constructor(
             token: String
     ) {
         val keys = getKeypair()
-        val kemPublicKeys = getKemPublicKeys()
-        val body = SessionNewRequestBody(username, keys?.publicKey, kemPublicKeys, force, token)
+        val kemRequest = getKemRequest(keys)
+        val body = SessionNewRequestBody(username, keys?.publicKey, kemRequest, force, token)
 
         innerCreateSession(body, keys)
     }
@@ -97,16 +98,16 @@ class SessionController @Inject constructor(
             captchaId: String, captchaValue: String
     ) {
         val keys = getKeypair()
-        val kemPublicKeys = getKemPublicKeys()
-        val body = SessionNewRequestBody(username, keys?.publicKey, kemPublicKeys, force, captchaId, captchaValue)
+        val kemRequest = getKemRequest(keys)
+        val body = SessionNewRequestBody(username, keys?.publicKey, kemRequest, force, captchaId, captchaValue)
 
         innerCreateSession(body, keys)
     }
 
     fun createSession(force: Boolean, username: String? = getUsername()) {
         val keys = getKeypair()
-        val kemPublicKeys = getKemPublicKeys()
-        val body = SessionNewRequestBody(username, keys?.publicKey, kemPublicKeys, force)
+        val kemRequest = getKemRequest(keys)
+        val body = SessionNewRequestBody(username, keys?.publicKey, kemRequest, force)
 
         innerCreateSession(body, keys)
     }
@@ -233,7 +234,7 @@ class SessionController @Inject constructor(
 
         if (response.status == Responses.SUCCESS) {
             putUserData(response)
-            handleWireGuardResponse(response.wireGuard, keys)
+            handleWireGuardResponse(response.wireGuard, response.kem, keys)
         }
 
         for (listener in listeners) {
@@ -287,10 +288,15 @@ class SessionController @Inject constructor(
         }
     }
 
-    private fun getKemPublicKeys(): KemPublicKeys {
+    // The kem object goes only with a WireGuard public key.
+    private fun getKemRequest(keys: Keypair?): KemRequest? {
+        if (keys == null) {
+            kem = null
+            return null
+        }
         val newKem = KEM()
         kem = newKem
-        return newKem.getPublicKeys()
+        return newKem.getRequest()
     }
 
     private fun getUsername(): String? {
@@ -335,7 +341,7 @@ class SessionController @Inject constructor(
         }
     }
 
-    private fun handleWireGuardResponse(wireGuard: WireGuard?, keys: Keypair?) {
+    private fun handleWireGuardResponse(wireGuard: WireGuard?, kemResponse: KemResponse?, keys: Keypair?) {
         LOGGER.info("Handle WireGuard response: $wireGuard")
         if (wireGuard == null || wireGuard.status == null) {
             resetWireGuard()
@@ -343,7 +349,7 @@ class SessionController @Inject constructor(
         }
 
         if (wireGuard.status == Responses.SUCCESS) {
-            putWireGuardData(wireGuard)
+            putWireGuardData(wireGuard, kemResponse)
             settings.saveWireGuardKeypair(keys)
         } else {
             LOGGER.error("Error received: ${wireGuard.status} ${wireGuard.message}")
@@ -351,11 +357,11 @@ class SessionController @Inject constructor(
         }
     }
 
-    private fun putWireGuardData(wireGuard: WireGuard) {
+    private fun putWireGuardData(wireGuard: WireGuard, kemResponse: KemResponse?) {
         LOGGER.info("Save WireGuard data")
         settings.wireGuardIpAddress = wireGuard.ipAddress
         val presharedKey = kem?.let {
-            it.setCiphers(wireGuard.kemCipher3, wireGuard.kemCipher4)
+            it.setCiphers(kemResponse)
             it.calculatePresharedKey()
         }
         kem = null

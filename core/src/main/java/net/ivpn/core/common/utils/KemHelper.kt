@@ -22,7 +22,8 @@ package net.ivpn.core.common.utils
  along with the IVPN Android app. If not, see <https://www.gnu.org/licenses/>.
 */
 
-import net.ivpn.core.rest.data.model.KemPublicKeys
+import net.ivpn.core.rest.data.model.KemRequest
+import net.ivpn.core.rest.data.model.KemResponse
 import net.ivpn.liboqs.KEMs
 import net.ivpn.liboqs.KeyEncapsulation
 import org.slf4j.LoggerFactory
@@ -33,15 +34,21 @@ import java.util.EnumMap
 /**
  * Post-quantum KEMs used to agree the WireGuard pre-shared key (PSK).
  *
- * Declaration order is the PSK hash order: PSK = SHA-256(ML-KEM secret || HQC secret),
- * the same order the server uses. [algorithmName] is the liboqs name.
+ * Declaration order is the order of `kem.public_keys` in the request and the PSK hash order:
+ * PSK = SHA-256(ML-KEM secret || HQC secret), the same order the server uses.
+ * [algorithmName] is the liboqs name, sent as `alg`.
  */
 enum class KemAlgorithm(val algorithmName: String) {
-    /** ML-KEM-1024 (FIPS 203). API fields `kem_public_key3` / `kem_cipher3`. */
+    /** ML-KEM-1024 (FIPS 203). */
     MlKem1024("ML-KEM-1024"),
 
-    /** HQC-5 (HQC-256). API fields `kem_public_key4` / `kem_cipher4`. */
-    Hqc5("HQC-5"),
+    /** HQC-5 (HQC-256). */
+    Hqc5("HQC-5");
+
+    companion object {
+        /** The algorithm with the liboqs name [name], or null if the app doesn't use it. */
+        fun fromName(name: String?): KemAlgorithm? = entries.firstOrNull { it.algorithmName == name }
+    }
 }
 
 /**
@@ -92,10 +99,10 @@ object LiboqsKemBackend : KemBackend {
 }
 
 /**
- * One post-quantum key exchange for a WireGuard key upload (`session/new` or `session/wg/set`).
+ * One post-quantum key exchange for a WireGuard key upload (`/v5/session/new` or `/v5/session/wg/set`).
  *
- * The constructor generates a key pair for each [KemAlgorithm]. Send [getPublicKey] and
- * [libraryVersion] to the API, pass the returned ciphertexts to [setCipher], then call
+ * The constructor generates a key pair for each [KemAlgorithm]. Send [getRequest] as the
+ * request's `kem` object, pass the response's `kem` object to [setCiphers], then call
  * [calculatePresharedKey] once. Secret keys are wiped after that call.
  */
 class KEM @JvmOverloads constructor(private val backend: KemBackend = LiboqsKemBackend) {
@@ -103,6 +110,7 @@ class KEM @JvmOverloads constructor(private val backend: KemBackend = LiboqsKemB
     private val secretKeys = EnumMap<KemAlgorithm, ByteArray>(KemAlgorithm::class.java)
     private val publicKeys = EnumMap<KemAlgorithm, String>(KemAlgorithm::class.java)
     private val ciphers = EnumMap<KemAlgorithm, String>(KemAlgorithm::class.java)
+    private var invalidCiphers = false
 
     init {
         for (algorithm in KemAlgorithm.entries) {
@@ -117,7 +125,7 @@ class KEM @JvmOverloads constructor(private val backend: KemBackend = LiboqsKemB
         }
     }
 
-    /** liboqs version, sent as `kem_library_version`. */
+    /** liboqs version, sent as `kem.library_version`. */
     val libraryVersion: String
         get() = try {
             backend.libraryVersion
@@ -129,37 +137,58 @@ class KEM @JvmOverloads constructor(private val backend: KemBackend = LiboqsKemB
     /** Base64 public key, or null if key generation failed for [algorithm]. */
     fun getPublicKey(algorithm: KemAlgorithm): String? = publicKeys[algorithm]
 
-    /** Public keys and library version for the API request. */
-    fun getPublicKeys(): KemPublicKeys = KemPublicKeys(
-        getPublicKey(KemAlgorithm.MlKem1024),
-        getPublicKey(KemAlgorithm.Hqc5),
-        libraryVersion,
-    )
-
-    /** Stores the ciphertexts from the API response: `kem_cipher3` (ML-KEM-1024) and `kem_cipher4` (HQC-5). */
-    fun setCiphers(kemCipher3: String?, kemCipher4: String?) {
-        setCipher(KemAlgorithm.MlKem1024, kemCipher3)
-        setCipher(KemAlgorithm.Hqc5, kemCipher4)
+    /**
+     * The request's `kem` object: library version and one public key per algorithm, in
+     * [KemAlgorithm] order. Null if no key pair could be generated; then `kem` is left out.
+     */
+    fun getRequest(): KemRequest? {
+        val keys = KemAlgorithm.entries.mapNotNull { algorithm ->
+            publicKeys[algorithm]?.let { KemRequest.PublicKey(algorithm.algorithmName, it) }
+        }
+        return if (keys.isEmpty()) null else KemRequest(libraryVersion, keys)
     }
 
-    /** Stores the server's base64 ciphertext for [algorithm]. Null or blank means none was returned. */
-    fun setCipher(algorithm: KemAlgorithm, cipher: String?) {
-        if (cipher.isNullOrBlank()) {
-            ciphers.remove(algorithm)
-        } else {
-            ciphers[algorithm] = cipher
+    /**
+     * Stores the ciphertexts from the response's `kem` object. Null `kem`, null `ciphers` or an
+     * empty list means the server returned none. An entry with an unknown or repeated `alg`, or
+     * without a cipher, makes the whole response invalid: [calculatePresharedKey] then returns null.
+     */
+    fun setCiphers(kem: KemResponse?) {
+        ciphers.clear()
+        invalidCiphers = false
+        for (entry in kem?.ciphers.orEmpty()) {
+            val algorithm = KemAlgorithm.fromName(entry?.alg)
+            when {
+                algorithm == null -> {
+                    LOGGER.error("KEM: received cipher for unexpected algorithm ${entry?.alg}")
+                    invalidCiphers = true
+                }
+                ciphers.containsKey(algorithm) -> {
+                    LOGGER.error("KEM: received more than one ${algorithm.algorithmName} cipher")
+                    invalidCiphers = true
+                }
+                entry.cipher.isNullOrBlank() -> {
+                    LOGGER.error("KEM: received empty ${algorithm.algorithmName} cipher")
+                    invalidCiphers = true
+                }
+                else -> ciphers[algorithm] = entry.cipher
+            }
         }
     }
 
     /**
      * Returns the base64 PSK, SHA-256 of the shared secrets of every algorithm that has a
-     * ciphertext, in [KemAlgorithm] order. Returns null if there is no ciphertext, or if any
-     * ciphertext can't be decapsulated: a PSK built from fewer secrets than the server used
-     * would not match the server's and would break the tunnel.
+     * ciphertext, in [KemAlgorithm] order whatever the order of the response's `ciphers`.
+     * Returns null if there is no ciphertext, or if any ciphertext is invalid or can't be
+     * decapsulated: a PSK built from different secrets than the server used would not match
+     * the server's and would break the tunnel.
      */
     fun calculatePresharedKey(): String? {
         val sharedSecrets = mutableListOf<ByteArray>()
         try {
+            if (invalidCiphers) {
+                return null
+            }
             for (algorithm in KemAlgorithm.entries) {
                 val cipher = ciphers[algorithm] ?: continue
                 sharedSecrets.add(decapsulate(algorithm, cipher) ?: return null)

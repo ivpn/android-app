@@ -23,6 +23,7 @@ package net.ivpn.core.common.utils
 */
 
 import android.util.Log
+import net.ivpn.core.rest.data.model.KemResponse
 import net.ivpn.liboqs.KEMs
 import net.ivpn.liboqs.KeyEncapsulation
 import org.junit.Assert.assertEquals
@@ -54,6 +55,9 @@ class KemHelperInstrumentedTest {
         }
     }
 
+    private fun response(vararg ciphers: Pair<KemAlgorithm, String>) =
+        KemResponse(ciphers.map { KemResponse.Cipher(it.first.algorithmName, it.second) })
+
     private fun psk(vararg secrets: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256")
         secrets.forEach { digest.update(it) }
@@ -76,7 +80,7 @@ class KemHelperInstrumentedTest {
         assertEquals(7237, Base64.getDecoder().decode(kem.getPublicKey(KemAlgorithm.Hqc5)).size)
         assertEquals(1568, LiboqsKemBackend.ciphertextLength(KemAlgorithm.MlKem1024))
         assertEquals(14421, LiboqsKemBackend.ciphertextLength(KemAlgorithm.Hqc5))
-        assertEquals("0.16.0", kem.getPublicKeys().libraryVersion)
+        assertEquals("0.16.0", kem.getRequest()!!.libraryVersion)
     }
 
     @Test
@@ -87,7 +91,7 @@ class KemHelperInstrumentedTest {
 
         val (mlKemCipher, mlKemSecret) = encapsulate(KemAlgorithm.MlKem1024, kem.getPublicKey(KemAlgorithm.MlKem1024)!!)
         val (hqcCipher, hqcSecret) = encapsulate(KemAlgorithm.Hqc5, kem.getPublicKey(KemAlgorithm.Hqc5)!!)
-        kem.setCiphers(mlKemCipher, hqcCipher)
+        kem.setCiphers(response(KemAlgorithm.Hqc5 to hqcCipher, KemAlgorithm.MlKem1024 to mlKemCipher))
 
         val decapsStart = System.nanoTime()
         assertEquals(psk(mlKemSecret, hqcSecret), kem.calculatePresharedKey())
@@ -98,12 +102,12 @@ class KemHelperInstrumentedTest {
     fun presharedKey_singleAlgorithm() {
         val mlKemOnly = KEM()
         val (mlKemCipher, mlKemSecret) = encapsulate(KemAlgorithm.MlKem1024, mlKemOnly.getPublicKey(KemAlgorithm.MlKem1024)!!)
-        mlKemOnly.setCiphers(mlKemCipher, null)
+        mlKemOnly.setCiphers(response(KemAlgorithm.MlKem1024 to mlKemCipher))
         assertEquals(psk(mlKemSecret), mlKemOnly.calculatePresharedKey())
 
         val hqcOnly = KEM()
         val (hqcCipher, hqcSecret) = encapsulate(KemAlgorithm.Hqc5, hqcOnly.getPublicKey(KemAlgorithm.Hqc5)!!)
-        hqcOnly.setCiphers(null, hqcCipher)
+        hqcOnly.setCiphers(response(KemAlgorithm.Hqc5 to hqcCipher))
         assertEquals(psk(hqcSecret), hqcOnly.calculatePresharedKey())
     }
 
@@ -113,7 +117,7 @@ class KemHelperInstrumentedTest {
         val other = KEM()
         val (mlKemCipher, mlKemSecret) = encapsulate(KemAlgorithm.MlKem1024, other.getPublicKey(KemAlgorithm.MlKem1024)!!)
         val (hqcCipher, hqcSecret) = encapsulate(KemAlgorithm.Hqc5, other.getPublicKey(KemAlgorithm.Hqc5)!!)
-        kem.setCiphers(mlKemCipher, hqcCipher)
+        kem.setCiphers(response(KemAlgorithm.MlKem1024 to mlKemCipher, KemAlgorithm.Hqc5 to hqcCipher))
 
         val presharedKey = kem.calculatePresharedKey()
         assertNotNull(presharedKey)
@@ -125,7 +129,7 @@ class KemHelperInstrumentedTest {
         val kem = KEM()
         val (mlKemCipher, _) = encapsulate(KemAlgorithm.MlKem1024, kem.getPublicKey(KemAlgorithm.MlKem1024)!!)
         val truncated = Base64.getEncoder().encodeToString(Base64.getDecoder().decode(mlKemCipher).copyOf(1567))
-        kem.setCiphers(truncated, null)
+        kem.setCiphers(response(KemAlgorithm.MlKem1024 to truncated))
 
         assertNull(kem.calculatePresharedKey())
     }

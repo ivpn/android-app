@@ -24,8 +24,10 @@ package net.ivpn.core.common.utils
 
 import com.google.gson.Gson
 import com.google.gson.JsonParser
-import net.ivpn.core.rest.data.model.WireGuard
+import net.ivpn.core.rest.data.model.KemRequest
+import net.ivpn.core.rest.data.model.KemResponse
 import net.ivpn.core.rest.data.session.SessionNewRequestBody
+import net.ivpn.core.rest.data.session.SessionNewResponse
 import net.ivpn.core.rest.data.wireguard.AddWireGuardPublicKeyRequestBody
 import net.ivpn.core.rest.data.wireguard.AddWireGuardPublicKeyResponse
 import org.junit.Assert.assertArrayEquals
@@ -93,18 +95,32 @@ class KemHelperTest {
         assertEquals(listOf(KemAlgorithm.MlKem1024, KemAlgorithm.Hqc5), KemAlgorithm.entries)
         assertEquals("ML-KEM-1024", KemAlgorithm.MlKem1024.algorithmName)
         assertEquals("HQC-5", KemAlgorithm.Hqc5.algorithmName)
+        assertEquals(KemAlgorithm.Hqc5, KemAlgorithm.fromName("HQC-5"))
+        assertNull(KemAlgorithm.fromName("Kyber1024"))
+        assertNull(KemAlgorithm.fromName(null))
     }
 
-    @Test
-    fun publicKeys() {
-        val kem = KEM(backend)
-        val keys = kem.getPublicKeys()
+    private fun json(body: Any) = JsonParser.parseString(Gson().toJson(body)).asJsonObject
 
-        assertEquals(kem.getPublicKey(KemAlgorithm.MlKem1024), keys.mlKem1024)
-        assertEquals(kem.getPublicKey(KemAlgorithm.Hqc5), keys.hqc5)
-        assertEquals("0.16.0", keys.libraryVersion)
-        assertArrayEquals(backend.issuedSecretKeys[0], Base64.getDecoder().decode(keys.mlKem1024))
-        assertArrayEquals(backend.issuedSecretKeys[1], Base64.getDecoder().decode(keys.hqc5))
+    private fun response(vararg ciphers: Pair<String?, String?>) =
+        KemResponse(ciphers.map { KemResponse.Cipher(it.first, it.second) })
+
+    private fun KEM.respond(vararg ciphers: Pair<String?, String?>) = setCiphers(response(*ciphers))
+
+    private val mlKem = KemAlgorithm.MlKem1024.algorithmName
+    private val hqc = KemAlgorithm.Hqc5.algorithmName
+
+    @Test
+    fun request() {
+        val kem = KEM(backend)
+        val request = kem.getRequest()!!
+
+        assertEquals("0.16.0", request.libraryVersion)
+        assertEquals(listOf(mlKem, hqc), request.publicKeys.map { it.alg })
+        assertEquals(kem.getPublicKey(KemAlgorithm.MlKem1024), request.publicKeys[0].key)
+        assertEquals(kem.getPublicKey(KemAlgorithm.Hqc5), request.publicKeys[1].key)
+        assertArrayEquals(backend.issuedSecretKeys[0], Base64.getDecoder().decode(request.publicKeys[0].key))
+        assertArrayEquals(backend.issuedSecretKeys[1], Base64.getDecoder().decode(request.publicKeys[1].key))
     }
 
     @Test
@@ -116,65 +132,62 @@ class KemHelperTest {
         assertNotEquals(first.getPublicKey(KemAlgorithm.Hqc5), second.getPublicKey(KemAlgorithm.Hqc5))
     }
 
-    @Test
-    fun sessionNewRequest_sendsNewFields() {
-        val keys = KEM(backend).getPublicKeys()
-        val json = JsonParser.parseString(Gson().toJson(SessionNewRequestBody("user", "wg", keys, false))).asJsonObject
-
-        assertEquals(keys.mlKem1024, json.get("kem_public_key3").asString)
-        assertEquals(keys.hqc5, json.get("kem_public_key4").asString)
-        assertEquals("0.16.0", json.get("kem_library_version").asString)
-        assertFalse(json.has("kem_public_key1"))
-    }
-
-    @Test
-    fun sessionNewRequestWithCaptcha_sendsLibraryVersion() {
-        val keys = KEM(backend).getPublicKeys()
-        val body = SessionNewRequestBody("user", "wg", keys, false, "captcha-id", "captcha")
-        val json = JsonParser.parseString(Gson().toJson(body)).asJsonObject
-
-        assertEquals("0.16.0", json.get("kem_library_version").asString)
-        assertTrue(json.has("kem_public_key3"))
-        assertTrue(json.has("kem_public_key4"))
-    }
-
-    @Test
-    fun wgSetRequest_sendsNewFields() {
-        val keys = KEM(backend).getPublicKeys()
-        for (body in listOf(
-            AddWireGuardPublicKeyRequestBody("token", "wg", keys),
-            AddWireGuardPublicKeyRequestBody("token", "wg", "old-wg", keys),
-        )) {
-            val json = JsonParser.parseString(Gson().toJson(body)).asJsonObject
-            assertEquals(keys.mlKem1024, json.get("kem_public_key3").asString)
-            assertEquals(keys.hqc5, json.get("kem_public_key4").asString)
-            assertEquals("0.16.0", json.get("kem_library_version").asString)
-            assertFalse(json.has("kem_public_key1"))
+    private fun assertKemJson(body: Any, request: KemRequest) {
+        val json = json(body)
+        val kem = json.getAsJsonObject("kem")
+        assertEquals("0.16.0", kem.get("library_version").asString)
+        val keys = kem.getAsJsonArray("public_keys")
+        assertEquals(2, keys.size())
+        assertEquals(mlKem, keys[0].asJsonObject.get("alg").asString)
+        assertEquals(request.publicKeys[0].key, keys[0].asJsonObject.get("key").asString)
+        assertEquals(hqc, keys[1].asJsonObject.get("alg").asString)
+        assertEquals(request.publicKeys[1].key, keys[1].asJsonObject.get("key").asString)
+        listOf("kem_public_key1", "kem_public_key3", "kem_public_key4", "kem_library_version").forEach {
+            assertFalse(it, json.has(it))
         }
     }
 
     @Test
-    fun request_omitsPublicKeyThatFailedToGenerate() {
-        val keys = KEM(FakeKemBackend(failKeyGeneration = setOf(KemAlgorithm.Hqc5))).getPublicKeys()
-        val json = JsonParser.parseString(Gson().toJson(AddWireGuardPublicKeyRequestBody("token", "wg", keys))).asJsonObject
-
-        assertTrue(json.has("kem_public_key3"))
-        assertFalse(json.has("kem_public_key4"))
+    fun sessionNewRequest_sendsKemObject() {
+        val request = KEM(backend).getRequest()!!
+        assertKemJson(SessionNewRequestBody("user", "wg", request, false), request)
+        assertKemJson(SessionNewRequestBody("user", "wg", request, false, "2fa-token"), request)
+        assertKemJson(SessionNewRequestBody("user", "wg", request, false, "captcha-id", "captcha"), request)
     }
 
     @Test
-    fun kemCiphers_decodedFromApi() {
-        val session = Gson().fromJson("""{"status":200,"kem_cipher3":"mlkem","kem_cipher4":"hqc"}""", WireGuard::class.java)
-        assertEquals("mlkem", session.kemCipher3)
-        assertEquals("hqc", session.kemCipher4)
+    fun sessionNewRequest_withoutWireGuard_omitsKem() {
+        assertFalse(json(SessionNewRequestBody("user", null, null, false)).has("kem"))
+    }
 
-        val wgSet = Gson().fromJson("""{"status":200,"kem_cipher3":"mlkem","kem_cipher4":"hqc"}""", AddWireGuardPublicKeyResponse::class.java)
-        assertEquals("mlkem", wgSet.kemCipher3)
-        assertEquals("hqc", wgSet.kemCipher4)
+    @Test
+    fun wgSetRequest_sendsKemObject() {
+        val request = KEM(backend).getRequest()!!
+        assertKemJson(AddWireGuardPublicKeyRequestBody("token", "wg", request), request)
+        assertKemJson(AddWireGuardPublicKeyRequestBody("token", "wg", "old-wg", request), request)
+    }
 
-        val none = Gson().fromJson("""{"status":200,"kem_cipher1":"kyber"}""", WireGuard::class.java)
-        assertNull(none.kemCipher3)
-        assertNull(none.kemCipher4)
+    @Test
+    fun request_omitsPublicKeyThatFailedToGenerate() {
+        val request = KEM(FakeKemBackend(failKeyGeneration = setOf(KemAlgorithm.Hqc5))).getRequest()!!
+        assertEquals(listOf(mlKem), request.publicKeys.map { it.alg })
+
+        assertNull(KEM(FakeKemBackend(failKeyGeneration = KemAlgorithm.entries.toSet())).getRequest())
+    }
+
+    @Test
+    fun kemResponse_decodedFromApi() {
+        val body = """{"status":200,"kem":{"ciphers":[{"alg":"ML-KEM-1024","cipher":"mlkem"},{"alg":"HQC-5","cipher":"hqc"}]}}"""
+        for (kem in listOf(
+            Gson().fromJson(body, SessionNewResponse::class.java).kem,
+            Gson().fromJson(body, AddWireGuardPublicKeyResponse::class.java).kem,
+        )) {
+            assertEquals(listOf(mlKem, hqc), kem.ciphers.map { it.alg })
+            assertEquals(listOf("mlkem", "hqc"), kem.ciphers.map { it.cipher })
+        }
+
+        assertNull(Gson().fromJson("""{"status":200,"kem_cipher1":"kyber"}""", SessionNewResponse::class.java).kem)
+        assertNull(Gson().fromJson("""{"status":200}""", AddWireGuardPublicKeyResponse::class.java).kem)
     }
 
     @Test
@@ -183,7 +196,7 @@ class KemHelperTest {
         val (mlKemCipher, mlKemSecret) = serverCipher(kem, KemAlgorithm.MlKem1024)
         val (hqcCipher, hqcSecret) = serverCipher(kem, KemAlgorithm.Hqc5)
 
-        kem.setCiphers(mlKemCipher, hqcCipher)
+        kem.respond(mlKem to mlKemCipher, hqc to hqcCipher)
         val presharedKey = kem.calculatePresharedKey()
 
         assertEquals(psk(mlKemSecret, hqcSecret), presharedKey)
@@ -196,8 +209,7 @@ class KemHelperTest {
         val (mlKemCipher, mlKemSecret) = serverCipher(kem, KemAlgorithm.MlKem1024)
         val (hqcCipher, hqcSecret) = serverCipher(kem, KemAlgorithm.Hqc5)
 
-        kem.setCipher(KemAlgorithm.Hqc5, hqcCipher)
-        kem.setCipher(KemAlgorithm.MlKem1024, mlKemCipher)
+        kem.respond(hqc to hqcCipher, mlKem to mlKemCipher)
 
         assertEquals(psk(mlKemSecret, hqcSecret), kem.calculatePresharedKey())
     }
@@ -206,7 +218,7 @@ class KemHelperTest {
     fun presharedKey_mlKemOnly() {
         val kem = KEM(backend)
         val (cipher, secret) = serverCipher(kem, KemAlgorithm.MlKem1024)
-        kem.setCiphers(cipher, null)
+        kem.respond(mlKem to cipher)
 
         assertEquals(psk(secret), kem.calculatePresharedKey())
     }
@@ -215,27 +227,57 @@ class KemHelperTest {
     fun presharedKey_hqcOnly() {
         val kem = KEM(backend)
         val (cipher, secret) = serverCipher(kem, KemAlgorithm.Hqc5)
-        kem.setCiphers("", cipher)
+        kem.respond(hqc to cipher)
 
         assertEquals(psk(secret), kem.calculatePresharedKey())
     }
 
     @Test
     fun presharedKey_noCiphers() {
+        for (response in listOf(null, KemResponse(), KemResponse(emptyList()))) {
+            val kem = KEM(backend)
+            kem.setCiphers(response)
+            assertNull(kem.calculatePresharedKey())
+        }
+    }
+
+    @Test
+    fun presharedKey_unexpectedAlgorithm() {
         val kem = KEM(backend)
-        kem.setCiphers(null, null)
+        val (cipher, _) = serverCipher(kem, KemAlgorithm.MlKem1024)
+        kem.respond(mlKem to cipher, "Kyber1024" to cipher)
         assertNull(kem.calculatePresharedKey())
 
-        val blank = KEM(backend)
-        blank.setCiphers("", "  ")
-        assertNull(blank.calculatePresharedKey())
+        val noAlg = KEM(backend)
+        noAlg.respond(mlKem to serverCipher(noAlg, KemAlgorithm.MlKem1024).first, null to cipher)
+        assertNull(noAlg.calculatePresharedKey())
+    }
+
+    @Test
+    fun presharedKey_duplicateAlgorithm() {
+        val kem = KEM(backend)
+        val (cipher, _) = serverCipher(kem, KemAlgorithm.MlKem1024)
+        kem.respond(mlKem to cipher, mlKem to cipher)
+
+        assertNull(kem.calculatePresharedKey())
+    }
+
+    @Test
+    fun presharedKey_emptyCipher() {
+        val kem = KEM(backend)
+        kem.respond(mlKem to serverCipher(kem, KemAlgorithm.MlKem1024).first, hqc to "")
+        assertNull(kem.calculatePresharedKey())
+
+        val nullCipher = KEM(backend)
+        nullCipher.respond(mlKem to serverCipher(nullCipher, KemAlgorithm.MlKem1024).first, hqc to null)
+        assertNull(nullCipher.calculatePresharedKey())
     }
 
     @Test
     fun presharedKey_wrappedBase64() {
         val kem = KEM(backend)
         val (cipher, secret) = serverCipher(kem, KemAlgorithm.MlKem1024)
-        kem.setCiphers(cipher.chunked(76).joinToString("\n") + "\n", null)
+        kem.respond(mlKem to cipher.chunked(76).joinToString("\n") + "\n")
 
         assertEquals(psk(secret), kem.calculatePresharedKey())
     }
@@ -244,7 +286,7 @@ class KemHelperTest {
     fun presharedKey_invalidBase64() {
         val kem = KEM(backend)
         val (cipher, _) = serverCipher(kem, KemAlgorithm.MlKem1024)
-        kem.setCiphers(cipher, "not base64!")
+        kem.respond(mlKem to cipher, hqc to "not base64!")
 
         assertNull(kem.calculatePresharedKey())
     }
@@ -255,11 +297,11 @@ class KemHelperTest {
         val (mlKemCipher, _) = serverCipher(kem, KemAlgorithm.MlKem1024)
         val (hqcCipher, _) = serverCipher(kem, KemAlgorithm.Hqc5)
         val truncated = Base64.getEncoder().encodeToString(Base64.getDecoder().decode(hqcCipher).copyOf(100))
-        kem.setCiphers(mlKemCipher, truncated)
+        kem.respond(mlKem to mlKemCipher, hqc to truncated)
         assertNull(kem.calculatePresharedKey())
 
         val swapped = KEM(backend)
-        swapped.setCiphers(serverCipher(swapped, KemAlgorithm.Hqc5).first, null)
+        swapped.respond(mlKem to serverCipher(swapped, KemAlgorithm.Hqc5).first)
         assertNull(swapped.calculatePresharedKey())
     }
 
@@ -268,7 +310,7 @@ class KemHelperTest {
         val kem = KEM(backend)
         val other = KEM(backend)
         val (cipher, secret) = serverCipher(other, KemAlgorithm.MlKem1024)
-        kem.setCiphers(cipher, null)
+        kem.respond(mlKem to cipher)
 
         val presharedKey = kem.calculatePresharedKey()
         assertNotNull(presharedKey)
@@ -282,20 +324,30 @@ class KemHelperTest {
         assertNull(kem.getPublicKey(KemAlgorithm.Hqc5))
         val (mlKemCipher, mlKemSecret) = failingBackend.encapsulate(KemAlgorithm.MlKem1024, kem.getPublicKey(KemAlgorithm.MlKem1024)!!)
 
-        kem.setCiphers(mlKemCipher, Base64.getEncoder().encodeToString(ByteArray(14421)))
+        kem.respond(mlKem to mlKemCipher, hqc to Base64.getEncoder().encodeToString(ByteArray(14421)))
         assertNull(kem.calculatePresharedKey())
 
         val mlKemOnly = KEM(failingBackend)
         val (cipher, secret) = failingBackend.encapsulate(KemAlgorithm.MlKem1024, mlKemOnly.getPublicKey(KemAlgorithm.MlKem1024)!!)
-        mlKemOnly.setCiphers(cipher, null)
+        mlKemOnly.respond(mlKem to cipher)
         assertEquals(psk(secret), mlKemOnly.calculatePresharedKey())
         assertNotEquals(psk(mlKemSecret), psk(secret))
     }
 
     @Test
+    fun presharedKey_newResponseReplacesOld() {
+        val kem = KEM(backend)
+        val (cipher, secret) = serverCipher(kem, KemAlgorithm.MlKem1024)
+        kem.respond(mlKem to cipher, mlKem to cipher)
+        kem.respond(mlKem to cipher)
+
+        assertEquals(psk(secret), kem.calculatePresharedKey())
+    }
+
+    @Test
     fun presharedKey_decapsulationError() {
         val kem = KEM(backend)
-        kem.setCiphers(serverCipher(kem, KemAlgorithm.MlKem1024).first, null)
+        kem.respond(mlKem to serverCipher(kem, KemAlgorithm.MlKem1024).first)
         backend.failDecapsulation = true
 
         assertNull(kem.calculatePresharedKey())
@@ -304,7 +356,7 @@ class KemHelperTest {
     @Test
     fun secretKeysWipedAfterUse() {
         val kem = KEM(backend)
-        kem.setCiphers(serverCipher(kem, KemAlgorithm.MlKem1024).first, serverCipher(kem, KemAlgorithm.Hqc5).first)
+        kem.respond(mlKem to serverCipher(kem, KemAlgorithm.MlKem1024).first, hqc to serverCipher(kem, KemAlgorithm.Hqc5).first)
         assertNotNull(kem.calculatePresharedKey())
 
         backend.issuedSecretKeys.forEach { key -> assertTrue(key.all { it == 0.toByte() }) }

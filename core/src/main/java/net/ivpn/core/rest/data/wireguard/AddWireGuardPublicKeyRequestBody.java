@@ -25,7 +25,7 @@ package net.ivpn.core.rest.data.wireguard;
 import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
 
-import net.ivpn.core.rest.data.model.KemPublicKeys;
+import net.ivpn.core.rest.data.model.KemRequest;
 
 public class AddWireGuardPublicKeyRequestBody {
 
@@ -38,36 +38,21 @@ public class AddWireGuardPublicKeyRequestBody {
     @SerializedName("connected_public_key")
     @Expose
     private String connectedPublicKey;
-    @SerializedName("kem_public_key3")
+    @SerializedName("kem")
     @Expose
-    private String kemPublicKeyMlKem1024;
-    @SerializedName("kem_public_key4")
-    @Expose
-    private String kemPublicKeyHqc5;
-    @SerializedName("kem_library_version")
-    @Expose
-    private String kemLibraryVersion;
+    private KemRequest kem;
 
-    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, String connectedPublicKey, KemPublicKeys kemPublicKeys) {
+    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, String connectedPublicKey, KemRequest kem) {
         this.sessionToken = sessionToken;
         this.publicKey = publicKey;
         this.connectedPublicKey = connectedPublicKey;
-        setKemPublicKeys(kemPublicKeys);
+        this.kem = kem;
     }
 
-    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, KemPublicKeys kemPublicKeys) {
+    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, KemRequest kem) {
         this.sessionToken = sessionToken;
         this.publicKey = publicKey;
-        setKemPublicKeys(kemPublicKeys);
-    }
-
-    private void setKemPublicKeys(KemPublicKeys kemPublicKeys) {
-        if (kemPublicKeys == null) {
-            return;
-        }
-        this.kemPublicKeyMlKem1024 = kemPublicKeys.getMlKem1024();
-        this.kemPublicKeyHqc5 = kemPublicKeys.getHqc5();
-        this.kemLibraryVersion = kemPublicKeys.getLibraryVersion();
+        this.kem = kem;
     }
 
     public String getSessionToken() {
