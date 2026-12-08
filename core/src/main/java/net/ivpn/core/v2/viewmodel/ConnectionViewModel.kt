@@ -23,6 +23,8 @@ package net.ivpn.core.v2.viewmodel
 */
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import androidx.databinding.ObservableBoolean
@@ -31,8 +33,10 @@ import androidx.lifecycle.ViewModel
 import net.ivpn.core.R
 import net.ivpn.core.common.dagger.ApplicationScope
 import net.ivpn.core.common.pinger.PingProvider
+import net.ivpn.core.common.prefs.Settings
 import net.ivpn.core.common.session.SessionController
 import net.ivpn.core.common.utils.ConnectivityUtil
+import net.ivpn.core.common.utils.QuantumResistanceWarning
 import net.ivpn.core.common.utils.StringUtil
 import net.ivpn.core.rest.Responses
 import net.ivpn.core.rest.data.session.SessionErrorResponse
@@ -41,6 +45,8 @@ import net.ivpn.core.v2.connect.createSession.ConnectionNavigator
 import net.ivpn.core.v2.connect.createSession.ConnectionState
 import net.ivpn.core.v2.dialog.Dialogs
 import net.ivpn.core.v2.connect.MapDialogs
+import net.ivpn.core.vpn.Protocol
+import net.ivpn.core.vpn.ProtocolController
 import net.ivpn.core.vpn.controller.DefaultVPNStateListener
 import net.ivpn.core.vpn.controller.VpnBehaviorController
 import net.ivpn.core.vpn.controller.VpnStateListener
@@ -52,7 +58,9 @@ import javax.inject.Inject
 class ConnectionViewModel @Inject constructor(
         private val context: Context,
         private val vpnBehaviorController: VpnBehaviorController,
-        private val pingProvider: PingProvider
+        private val pingProvider: PingProvider,
+        private val settings: Settings,
+        private val protocolController: ProtocolController
 ) : ViewModel(), SessionController.SessionListener {
 
     companion object {
@@ -86,6 +94,10 @@ class ConnectionViewModel @Inject constructor(
 
     var navigator: ConnectionNavigator? = null
     var resumeDialog: MapDialogs.ResumeDialogListener? = null
+
+    private val quantumResistanceWarning = QuantumResistanceWarning()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastConnectionState: ConnectionState? = null
 
     init {
         vpnBehaviorController.addVpnStateListener(getVPNStateListener())
@@ -167,6 +179,10 @@ class ConnectionViewModel @Inject constructor(
                     return
                 }
                 connectionState.set(state)
+                if (state == ConnectionState.CONNECTED && lastConnectionState != ConnectionState.CONNECTED) {
+                    evaluateQuantumResistance()
+                }
+                lastConnectionState = state
                 when (state) {
                     ConnectionState.CONNECTED -> {
                         isProtected.set(true)
@@ -237,6 +253,27 @@ class ConnectionViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Warns once per WireGuard public key when the tunnel comes up without a pre-shared key,
+     * i.e. the post-quantum key exchange did not complete and Quantum Resistance is disabled.
+     */
+    private fun evaluateQuantumResistance() {
+        val isWireGuard = protocolController.currentProtocol == Protocol.WIREGUARD
+        val publicKey = settings.wireGuardPublicKey
+        if (!quantumResistanceWarning.shouldWarn(isWireGuard, settings.wireGuardPresharedKey, publicKey)) {
+            return
+        }
+        LOGGER.error("KEM: WireGuard connected without a pre-shared key (Quantum Resistance disabled)")
+        mainHandler.post {
+            val navigator = navigator ?: return@post
+            if (!quantumResistanceWarning.shouldWarn(true, settings.wireGuardPresharedKey, publicKey)) {
+                return@post
+            }
+            quantumResistanceWarning.markShown(publicKey)
+            navigator.openErrorDialog(Dialogs.WG_QUANTUM_RESISTANCE_DISABLED)
         }
     }
 
