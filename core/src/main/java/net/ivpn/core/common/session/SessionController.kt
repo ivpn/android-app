@@ -35,7 +35,6 @@ import net.ivpn.core.rest.IVPNApi
 import net.ivpn.core.rest.RequestListener
 import net.ivpn.core.rest.Responses
 import net.ivpn.core.rest.data.model.KemRequest
-import net.ivpn.core.rest.data.model.KemResponse
 import net.ivpn.core.rest.data.model.ServicePlan
 import net.ivpn.core.rest.data.model.ServiceStatus
 import net.ivpn.core.rest.data.model.WireGuard
@@ -234,7 +233,7 @@ class SessionController @Inject constructor(
 
         if (response.status == Responses.SUCCESS) {
             putUserData(response)
-            handleWireGuardResponse(response.wireGuard, response.kem, keys)
+            handleWireGuardResponse(response.wireGuard, keys)
         }
 
         for (listener in listeners) {
@@ -341,7 +340,7 @@ class SessionController @Inject constructor(
         }
     }
 
-    private fun handleWireGuardResponse(wireGuard: WireGuard?, kemResponse: KemResponse?, keys: Keypair?) {
+    private fun handleWireGuardResponse(wireGuard: WireGuard?, keys: Keypair?) {
         LOGGER.info("Handle WireGuard response: $wireGuard")
         if (wireGuard == null || wireGuard.status == null) {
             resetWireGuard()
@@ -349,7 +348,7 @@ class SessionController @Inject constructor(
         }
 
         if (wireGuard.status == Responses.SUCCESS) {
-            putWireGuardData(wireGuard, kemResponse)
+            putWireGuardData(wireGuard)
             settings.saveWireGuardKeypair(keys)
         } else {
             LOGGER.error("Error received: ${wireGuard.status} ${wireGuard.message}")
@@ -357,11 +356,11 @@ class SessionController @Inject constructor(
         }
     }
 
-    private fun putWireGuardData(wireGuard: WireGuard, kemResponse: KemResponse?) {
+    private fun putWireGuardData(wireGuard: WireGuard) {
         LOGGER.info("Save WireGuard data")
         settings.wireGuardIpAddress = wireGuard.ipAddress
         val presharedKey = kem?.let {
-            it.setCiphers(kemResponse)
+            it.setCiphers(wireGuard.kem)
             it.calculatePresharedKey()
         }
         kem = null

@@ -28,7 +28,8 @@ import com.google.gson.annotations.SerializedName;
 import java.util.List;
 
 /**
- * The "kem" object at the top level of the /v5/session/new and /v5/session/wg/set responses.
+ * The "kem" object in the /v5/session/new response (inside "wireguard") and the
+ * /v5/session/wg/set response (top level, next to "ip_address").
  */
 public class KemResponse {
 

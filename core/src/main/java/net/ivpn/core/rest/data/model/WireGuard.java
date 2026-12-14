@@ -36,6 +36,9 @@ public class WireGuard {
     @SerializedName("ip_address")
     @Expose
     private String ipAddress;
+    @SerializedName("kem")
+    @Expose
+    private KemResponse kem;
 
     public Integer getStatus() {
         return status;
@@ -61,12 +64,21 @@ public class WireGuard {
         this.message = message;
     }
 
+    public KemResponse getKem() {
+        return kem;
+    }
+
+    public void setKem(KemResponse kem) {
+        this.kem = kem;
+    }
+
     @Override
     public String toString() {
         return "WireGuard{" +
                 "status=" + status +
                 ", message='" + message + '\'' +
                 ", ipAddress='" + ipAddress + '\'' +
+                ", kem=" + kem +
                 '}';
     }
 }

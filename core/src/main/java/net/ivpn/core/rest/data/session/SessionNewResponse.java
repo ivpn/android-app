@@ -25,7 +25,6 @@ package net.ivpn.core.rest.data.session;
 import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
 
-import net.ivpn.core.rest.data.model.KemResponse;
 import net.ivpn.core.rest.data.model.ServiceStatus;
 import net.ivpn.core.rest.data.model.WireGuard;
 
@@ -51,9 +50,6 @@ public class SessionNewResponse {
     @SerializedName("wireguard")
     @Expose
     private WireGuard wireGuard = null;
-    @SerializedName("kem")
-    @Expose
-    private KemResponse kem = null;
 
     public Integer getStatus() {
         return status;
@@ -107,15 +103,6 @@ public class SessionNewResponse {
         this.wireGuard = wireGuard;
     }
 
-    /** Top-level "kem" object with the ciphertexts; null if the server returned none. */
-    public KemResponse getKem() {
-        return kem;
-    }
-
-    public void setKem(KemResponse kem) {
-        this.kem = kem;
-    }
-
     @Override
     public String toString() {
         return "SessionNewResponse{" +
@@ -123,7 +110,6 @@ public class SessionNewResponse {
                 ", serviceStatus=" + serviceStatus +
                 ", deviceName=" + deviceName +
                 ", wireGuard=" + wireGuard +
-                ", kem=" + kem +
                 '}';
     }
 }

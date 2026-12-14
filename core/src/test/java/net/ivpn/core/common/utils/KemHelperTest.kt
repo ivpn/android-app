@@ -177,16 +177,19 @@ class KemHelperTest {
 
     @Test
     fun kemResponse_decodedFromApi() {
-        val body = """{"status":200,"kem":{"ciphers":[{"alg":"ML-KEM-1024","cipher":"mlkem"},{"alg":"HQC-5","cipher":"hqc"}]}}"""
+        val kemJson = """{"ciphers":[{"alg":"ML-KEM-1024","cipher":"mlkem"},{"alg":"HQC-5","cipher":"hqc"}]}"""
+        val sessionNew = """{"status":200,"token":"t","wireguard":{"status":200,"ip_address":"10.0.0.1","kem":$kemJson}}"""
+        val wgSet = """{"status":200,"ip_address":"10.0.0.1","kem":$kemJson}"""
         for (kem in listOf(
-            Gson().fromJson(body, SessionNewResponse::class.java).kem,
-            Gson().fromJson(body, AddWireGuardPublicKeyResponse::class.java).kem,
+            Gson().fromJson(sessionNew, SessionNewResponse::class.java).wireGuard.kem,
+            Gson().fromJson(wgSet, AddWireGuardPublicKeyResponse::class.java).kem,
         )) {
             assertEquals(listOf(mlKem, hqc), kem.ciphers.map { it.alg })
             assertEquals(listOf("mlkem", "hqc"), kem.ciphers.map { it.cipher })
         }
 
-        assertNull(Gson().fromJson("""{"status":200,"kem_cipher1":"kyber"}""", SessionNewResponse::class.java).kem)
+        assertNull(Gson().fromJson("""{"status":200,"wireguard":{"status":200,"kem_cipher1":"kyber"}}""", SessionNewResponse::class.java).wireGuard.kem)
+        assertNull(Gson().fromJson("""{"status":200,"wireguard":{"status":200},"kem":$kemJson}""", SessionNewResponse::class.java).wireGuard.kem)
         assertNull(Gson().fromJson("""{"status":200}""", AddWireGuardPublicKeyResponse::class.java).kem)
     }
 

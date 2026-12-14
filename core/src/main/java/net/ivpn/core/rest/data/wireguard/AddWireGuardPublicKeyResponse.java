@@ -78,7 +78,7 @@ public class AddWireGuardPublicKeyResponse {
     }
 
 
-    /** Top-level "kem" object with the ciphertexts; null if the server returned none. */
+    /** "kem" object with the ciphertexts; null if the server returned none. */
     public KemResponse getKem() { return kem; }
 
     public void setKem(KemResponse kem) {
