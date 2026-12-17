@@ -92,8 +92,14 @@ JNIEXPORT jobject JNICALL Java_net_ivpn_liboqs_Signature_get_1sig_1details
 JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_Signature_generate_1keypair
   (JNIEnv *env, jobject obj, jbyteArray jpublic_key, jbyteArray jsecret_key)
 {
-    jbyte *public_key_native = (*env)->GetByteArrayElements(env, jpublic_key, 0);
-    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, 0);
+    jboolean secret_key_is_copy = JNI_FALSE;
+    jbyte *public_key_native = (*env)->GetByteArrayElements(env, jpublic_key, NULL);
+    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, &secret_key_is_copy);
+    if (public_key_native == NULL || secret_key_native == NULL) {
+        if (public_key_native != NULL) (*env)->ReleaseByteArrayElements(env, jpublic_key, public_key_native, JNI_ABORT);
+        if (secret_key_native != NULL) (*env)->ReleaseByteArrayElements(env, jsecret_key, secret_key_native, JNI_ABORT);
+        return -1;
+    }
 
     // Get pointer to sig
     OQS_SIG *sig = (OQS_SIG *) getHandle(env, obj, "native_sig_handle_");
@@ -101,8 +107,9 @@ JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_Signature_generate_1keypair
     // Invoke liboqs sig keypair generation function
     OQS_STATUS rv_ = OQS_SIG_keypair(sig, (uint8_t*) public_key_native, (uint8_t*) secret_key_native);
 
-    (*env)->ReleaseByteArrayElements(env, jpublic_key, public_key_native, JNI_COMMIT);
-    (*env)->ReleaseByteArrayElements(env, jsecret_key, secret_key_native, JNI_COMMIT);
+    // Mode 0 copies back and frees; JNI_COMMIT alone would leak the native copy.
+    (*env)->ReleaseByteArrayElements(env, jpublic_key, public_key_native, 0);
+    release_and_cleanse(env, jsecret_key, secret_key_native, secret_key_is_copy);
     return (rv_ == OQS_SUCCESS) ? 0 : -1;
 }
 
@@ -116,18 +123,22 @@ JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_Signature_sign
       jbyteArray jmessage, jlong message_len, jbyteArray jsecret_key)
 {
     // Convert to jbyte arrays
-    jbyte *signature_native = (*env)->GetByteArrayElements(env, jsignature, 0);
-    jbyte *message_native = (*env)->GetByteArrayElements(env, jmessage, 0);
-    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, 0);
+    jboolean secret_key_is_copy = JNI_FALSE;
+    jbyte *signature_native = (*env)->GetByteArrayElements(env, jsignature, NULL);
+    jbyte *message_native = (*env)->GetByteArrayElements(env, jmessage, NULL);
+    jbyte *secret_key_native = (*env)->GetByteArrayElements(env, jsecret_key, &secret_key_is_copy);
+    if (signature_native == NULL || message_native == NULL || secret_key_native == NULL) {
+        if (signature_native != NULL) (*env)->ReleaseByteArrayElements(env, jsignature, signature_native, JNI_ABORT);
+        if (message_native != NULL) (*env)->ReleaseByteArrayElements(env, jmessage, message_native, JNI_ABORT);
+        if (secret_key_native != NULL) (*env)->ReleaseByteArrayElements(env, jsecret_key, secret_key_native, JNI_ABORT);
+        return -1;
+    }
 
     OQS_SIG *sig = (OQS_SIG *) getHandle(env, obj, "native_sig_handle_");
-    size_t len_sig;
+    size_t len_sig = 0;
     OQS_STATUS rv_ = OQS_SIG_sign(sig, (uint8_t*)signature_native, &len_sig,
                                     (uint8_t*)message_native, message_len,
                                     (uint8_t*)secret_key_native);
-
-    // fill java signature bytes
-    (*env)->SetByteArrayRegion(env, jsignature, 0, len_sig, (jbyte*) signature_native);
 
     // fill java object signature length
     jfieldID value_fid = (*env)->GetFieldID(env,
@@ -140,9 +151,10 @@ JNIEXPORT jint JNICALL Java_net_ivpn_liboqs_Signature_sign
     (*env)->SetObjectField(env, sig_len_obj, value_fid, jlong_obj);
 
     // Release C memory
-    (*env)->ReleaseByteArrayElements(env, jsignature, signature_native, JNI_COMMIT);
+    // Mode 0 copies the signature back and frees; JNI_COMMIT alone would leak the native copy.
+    (*env)->ReleaseByteArrayElements(env, jsignature, signature_native, 0);
     (*env)->ReleaseByteArrayElements(env, jmessage, message_native, JNI_ABORT);
-    (*env)->ReleaseByteArrayElements(env, jsecret_key, secret_key_native, JNI_ABORT);
+    abort_and_cleanse(env, jsecret_key, secret_key_native, secret_key_is_copy);
 
     return (rv_ == OQS_SUCCESS) ? 0 : -1;
 }
