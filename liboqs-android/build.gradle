@@ -7,10 +7,10 @@ android {
 
     compileSdk 35
     defaultConfig {
-        minSdkVersion 25
+        minSdkVersion 28
         targetSdkVersion 35
-        versionCode 143
-        versionName "2.13.1"
+        versionCode 144
+        versionName "2.13.2"
         ndkVersion "29.0.13113456"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

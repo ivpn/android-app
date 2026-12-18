@@ -29,10 +29,10 @@ android {
 
     defaultConfig {
         applicationId "net.ivpn.client"
-        minSdkVersion 25
+        minSdkVersion 28
         targetSdkVersion 35
-        versionCode 143
-        versionName "2.13.1"
+        versionCode 144
+        versionName "2.13.2"
         ndkVersion "29.0.13113456"
 
         buildConfigField "String", "BILLING_PUBLIC_KEY", keystoreProperties['billing.public.key']
@@ -45,7 +45,6 @@ android {
             minifyEnabled false
             debuggable false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
             matchingFallbacks = ['release']
         }
         debug {
