@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## Version 2.13.3 - 2026-12-18
+
+[IMPROVED] Quantum-resistant WireGuard connections now use ML-KEM-1024 (FIPS 203) combined with HQC, replacing Kyber1024  
+[IMPROVED] Updated liboqs to 0.16.0  
+[NOTE] Removed support for Android 8.1 and older. Android 9 or newer is now required  
+[NOTE] New app signing key (EC P-256). Existing installs update as usual and keep their settings. New signing certificate SHA256: becd2e0ef458f4ad23cd9160e463cb9bf5940814d5eb30e1cb5924deb909d69f  
+
+[Download IVPN Client v2.13.3](https://www.ivpn.net/releases/android/IVPNv2.13.3site.apk)  
+SHA256: 8fb382f2254e0912b44a814643064c1834ed61fc244525bde528e97e91b3acb2
+
 ## Version 2.13.1 - 2026-06-24
 
 [IMPROVED] Support for both IVPN Standard and IVPN Pro plans in the in-app purchase flow  
