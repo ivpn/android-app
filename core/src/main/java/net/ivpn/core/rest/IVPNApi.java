@@ -56,7 +56,7 @@ public interface IVPNApi {
     @GET("v4/geo-lookup")
     Call<LocationResponse> getLocation();
     
-    @POST("v4/session/new")
+    @POST("v5/session/new")
     Call<SessionNewResponse> newSession(@Body SessionNewRequestBody body);
 
     @POST("v4/session/status")
@@ -65,7 +65,7 @@ public interface IVPNApi {
     @POST("v4/session/delete")
     Call<DeleteSessionResponse> deleteSession(@Body DeleteSessionRequestBody body);
 
-    @POST("v4/session/wg/set")
+    @POST("v5/session/wg/set")
     Call<AddWireGuardPublicKeyResponse> setWireGuardPublicKey(@Body AddWireGuardPublicKeyRequestBody body);
 
     //old logic for subscriptions

@@ -25,6 +25,8 @@ package net.ivpn.core.rest.data.wireguard;
 import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
 
+import net.ivpn.core.rest.data.model.KemRequest;
+
 public class AddWireGuardPublicKeyRequestBody {
 
     @SerializedName("session_token")
@@ -36,26 +38,21 @@ public class AddWireGuardPublicKeyRequestBody {
     @SerializedName("connected_public_key")
     @Expose
     private String connectedPublicKey;
-    @SerializedName("kem_public_key1")
+    @SerializedName("kem")
     @Expose
-    private String kemPublicKey;
-    @SerializedName("kem_library_version")
-    @Expose
-    private String kemLibraryVersion;
+    private KemRequest kem;
 
-    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, String connectedPublicKey, String kemPublicKey) {
+    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, String connectedPublicKey, KemRequest kem) {
         this.sessionToken = sessionToken;
         this.publicKey = publicKey;
         this.connectedPublicKey = connectedPublicKey;
-        this.kemPublicKey = kemPublicKey;
-        this.kemLibraryVersion = "0.10.0";
+        this.kem = kem;
     }
 
-    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, String kemPublicKey) {
+    public AddWireGuardPublicKeyRequestBody(String sessionToken, String publicKey, KemRequest kem) {
         this.sessionToken = sessionToken;
         this.publicKey = publicKey;
-        this.kemPublicKey = kemPublicKey;
-        this.kemLibraryVersion = "0.10.0";
+        this.kem = kem;
     }
 
     public String getSessionToken() {

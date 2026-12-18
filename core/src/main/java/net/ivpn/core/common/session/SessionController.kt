@@ -30,11 +30,11 @@ import net.ivpn.core.common.prefs.EncryptedUserPreference
 import net.ivpn.core.common.prefs.ServersRepository
 import net.ivpn.core.common.prefs.Settings
 import net.ivpn.core.common.utils.KEM
-import net.ivpn.core.common.utils.KemAlgorithm
 import net.ivpn.core.rest.HttpClientFactory
 import net.ivpn.core.rest.IVPNApi
 import net.ivpn.core.rest.RequestListener
 import net.ivpn.core.rest.Responses
+import net.ivpn.core.rest.data.model.KemRequest
 import net.ivpn.core.rest.data.model.ServicePlan
 import net.ivpn.core.rest.data.model.ServiceStatus
 import net.ivpn.core.rest.data.model.WireGuard
@@ -68,7 +68,8 @@ class SessionController @Inject constructor(
 
     private val listeners = arrayListOf<SessionListener>()
 
-    private var kem = KEM()
+    // Key pairs of the last session/new request, kept until its response arrives.
+    private var kem: KEM? = null
 
     fun subscribe(listener: SessionListener) {
         listeners.add(listener)
@@ -84,8 +85,8 @@ class SessionController @Inject constructor(
             token: String
     ) {
         val keys = getKeypair()
-        val kemPublicKey = getKemPublicKey()
-        val body = SessionNewRequestBody(username, keys?.publicKey, kemPublicKey, force, token)
+        val kemRequest = getKemRequest(keys)
+        val body = SessionNewRequestBody(username, keys?.publicKey, kemRequest, force, token)
 
         innerCreateSession(body, keys)
     }
@@ -96,16 +97,16 @@ class SessionController @Inject constructor(
             captchaId: String, captchaValue: String
     ) {
         val keys = getKeypair()
-        val kemPublicKey = getKemPublicKey()
-        val body = SessionNewRequestBody(username, keys?.publicKey, kemPublicKey, force, captchaId, captchaValue)
+        val kemRequest = getKemRequest(keys)
+        val body = SessionNewRequestBody(username, keys?.publicKey, kemRequest, force, captchaId, captchaValue)
 
         innerCreateSession(body, keys)
     }
 
     fun createSession(force: Boolean, username: String? = getUsername()) {
         val keys = getKeypair()
-        val kemPublicKey = getKemPublicKey()
-        val body = SessionNewRequestBody(username, keys?.publicKey, kemPublicKey, force)
+        val kemRequest = getKemRequest(keys)
+        val body = SessionNewRequestBody(username, keys?.publicKey, kemRequest, force)
 
         innerCreateSession(body, keys)
     }
@@ -286,9 +287,15 @@ class SessionController @Inject constructor(
         }
     }
 
-    private fun getKemPublicKey(): String {
-        kem = KEM()
-        return kem.getPublicKey(KemAlgorithm.Kyber1024)
+    // The kem object goes only with a WireGuard public key.
+    private fun getKemRequest(keys: Keypair?): KemRequest? {
+        if (keys == null) {
+            kem = null
+            return null
+        }
+        val newKem = KEM()
+        kem = newKem
+        return newKem.getRequest()
     }
 
     private fun getUsername(): String? {
@@ -352,12 +359,12 @@ class SessionController @Inject constructor(
     private fun putWireGuardData(wireGuard: WireGuard) {
         LOGGER.info("Save WireGuard data")
         settings.wireGuardIpAddress = wireGuard.ipAddress
-        if (wireGuard.kemCipher1.isNotEmpty()) {
-            kem.setCipher(KemAlgorithm.Kyber1024, wireGuard.kemCipher1)
-            settings.saveWireGuardPresharedKey(kem.calculatePresharedKey())
-        } else {
-            settings.saveWireGuardPresharedKey(null)
+        val presharedKey = kem?.let {
+            it.setCiphers(wireGuard.kem)
+            it.calculatePresharedKey()
         }
+        kem = null
+        settings.saveWireGuardPresharedKey(presharedKey)
     }
 
     private fun resetWireGuard() {

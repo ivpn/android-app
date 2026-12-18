@@ -160,6 +160,13 @@ public class KeyEncapsulation {
     }
 
     /**
+     * \brief Return ciphertext length in bytes
+     */
+    public long ciphertext_length() {
+        return alg_details_.length_ciphertext;
+    }
+
+    /**
      * \brief Return public key
      */
     public byte[] export_public_key() {

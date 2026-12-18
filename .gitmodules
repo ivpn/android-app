@@ -21,4 +21,4 @@
 	url = https://github.com/lz4/lz4.git
 [submodule "liboqs-android/jni/liboqs"]
 	path = liboqs-android/jni/liboqs
-	url = https://github.com/ivpn/liboqs
+	url = https://github.com/open-quantum-safe/liboqs.git

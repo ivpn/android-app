@@ -25,6 +25,8 @@ package net.ivpn.core.rest.data.session;
 import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
 
+import net.ivpn.core.rest.data.model.KemRequest;
+
 public class SessionNewRequestBody {
 
     @SerializedName("username")
@@ -33,12 +35,9 @@ public class SessionNewRequestBody {
     @SerializedName("wg_public_key")
     @Expose
     private String wgPublicKey;
-    @SerializedName("kem_public_key1")
+    @SerializedName("kem")
     @Expose
-    private String kemPublicKey;
-    @SerializedName("kem_library_version")
-    @Expose
-    private String kemLibraryVersion;
+    private KemRequest kem;
     @SerializedName("app_name")
     @Expose
     private String appName;
@@ -55,29 +54,27 @@ public class SessionNewRequestBody {
     @Expose
     private String captchaValue;
 
-    public SessionNewRequestBody(String username, String wgPublicKey, String kemPublicKey, Boolean force) {
+    public SessionNewRequestBody(String username, String wgPublicKey, KemRequest kem, Boolean force) {
         this.username = username;
         this.wgPublicKey = wgPublicKey;
-        this.kemPublicKey = kemPublicKey;
-        this.kemLibraryVersion = "0.10.0";
+        this.kem = kem;
         this.appName = "IVPN for Android";
         this.force = force;
     }
 
-    public SessionNewRequestBody(String username, String wgPublicKey, String kemPublicKey, Boolean force, String tfaToken) {
+    public SessionNewRequestBody(String username, String wgPublicKey, KemRequest kem, Boolean force, String tfaToken) {
         this.username = username;
         this.wgPublicKey = wgPublicKey;
-        this.kemPublicKey = kemPublicKey;
-        this.kemLibraryVersion = "0.10.0";
+        this.kem = kem;
         this.appName = "IVPN for Android";
         this.force = force;
         this.tfaToken = tfaToken;
     }
 
-    public SessionNewRequestBody(String username, String wgPublicKey, String kemPublicKey, Boolean force, String captchaId, String captchaValue) {
+    public SessionNewRequestBody(String username, String wgPublicKey, KemRequest kem, Boolean force, String captchaId, String captchaValue) {
         this.username = username;
         this.wgPublicKey = wgPublicKey;
-        this.kemPublicKey = kemPublicKey;
+        this.kem = kem;
         this.appName = "IVPN for Android";
         this.force = force;
         this.captchaId = captchaId;
@@ -105,7 +102,7 @@ public class SessionNewRequestBody {
         return "SessionNewRequestBody{" +
                 "username='" + username + '\'' +
                 ", wgPublicKey='" + wgPublicKey + '\'' +
-                ", kemPublicKey='" + kemPublicKey + '\'' +
+                ", kem=" + kem +
                 ", appName='" + appName + '\'' +
                 ", force=" + force +
                 ", tfaToken='" + tfaToken + '\'' +

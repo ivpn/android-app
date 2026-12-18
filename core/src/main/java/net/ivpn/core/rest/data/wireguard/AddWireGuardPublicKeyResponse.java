@@ -25,6 +25,8 @@ package net.ivpn.core.rest.data.wireguard;
 import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
 
+import net.ivpn.core.rest.data.model.KemResponse;
+
 public class AddWireGuardPublicKeyResponse {
 
     @SerializedName("result")
@@ -39,9 +41,9 @@ public class AddWireGuardPublicKeyResponse {
     @SerializedName("message")
     @Expose
     private String message;
-    @SerializedName("kem_cipher1")
+    @SerializedName("kem")
     @Expose
-    private String kemCipher1;
+    private KemResponse kem;
 
     public String getResult() {
         return result;
@@ -75,10 +77,12 @@ public class AddWireGuardPublicKeyResponse {
         this.message = message;
     }
 
-    public String getKemCipher1() { return kemCipher1; }
 
-    public void setKemCipher1(String kemCipher1) {
-        this.kemCipher1 = kemCipher1;
+    /** "kem" object with the ciphertexts; null if the server returned none. */
+    public KemResponse getKem() { return kem; }
+
+    public void setKem(KemResponse kem) {
+        this.kem = kem;
     }
 
     @Override
@@ -88,6 +92,7 @@ public class AddWireGuardPublicKeyResponse {
                 ", status=" + status +
                 ", ipAddress='" + ipAddress + '\'' +
                 ", message='" + message + '\'' +
+                ", kem=" + kem +
                 '}';
     }
 }
